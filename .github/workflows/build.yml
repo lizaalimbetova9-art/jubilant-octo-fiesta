@@ -1,52 +1,80 @@
 name: Build FC LEGENDS 27 APK
 
 on:
-  workflow_dispatch:
-  push:
+workflow_dispatch:
+push:
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
 
-    steps:
-      - name: Download project
-        uses: actions/checkout@v4
+steps:
+  - name: Download project
+    uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+  - name: Setup Node
+    uses: actions/setup-node@v4
+    with:
+      node-version: 22
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+  - name: Setup Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: 17
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
+  - name: Setup Gradle
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: "8.9"
 
-      - name: Extract ZIP
-        run: |
-          mkdir game
-          unzip -q *.zip -d game
-          PROJECT_DIR=$(find game -name package.json -printf '%h\n' | head -n 1)
-          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT_DIR" >> $GITHUB_ENV
+  - name: Extract ZIP
+    run: |
+      set -e
+      mkdir game
 
-      - name: Build game
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          npm ci
-          npm run build:android:web
+      ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
-      - name: Build APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle -p android assembleDebug
+      if [ -z "$ZIP_FILE" ]; then
+        echo "ERROR: ZIP file not found!"
+        exit 1
+      fi
 
-      - name: Save APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: FC-LEGENDS-27-APK
-          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+      unzip -q "$ZIP_FILE" -d game
+
+      PROJECT_DIR=$(find game -name package.json -printf '%h\n' | head -n 1)
+
+      if [ -z "$PROJECT_DIR" ]; then
+        echo "ERROR: package.json not found!"
+        exit 1
+      fi
+
+      if [ ! -d "$PROJECT_DIR/android" ]; then
+        echo "ERROR: Android folder not found!"
+        exit 1
+      fi
+
+      echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT_DIR" >> $GITHUB_ENV
+
+  - name: Install and build game
+    working-directory: ${{ env.PROJECT_DIR }}
+    run: |
+      set -e
+
+      if [ -f package-lock.json ]; then
+        npm ci
+      else
+        npm install
+      fi
+
+      npm run build:android:web
+
+  - name: Build APK
+    run: gradle -p "${{ env.PROJECT_DIR }}/android" assembleDebug
+
+  - name: Save APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: FC-LEGENDS-27-APK
+      path: ${{ env.PROJECT_DIR }}/android/**/build/outputs/apk/debug/*.apk
+      if-no-files-found: error
